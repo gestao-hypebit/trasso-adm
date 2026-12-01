@@ -132,9 +132,10 @@ function manterRecebido(l: { asaas_criado: boolean; status: string }, novo: 'rec
 // Valor que cai na conta (nulo = ainda não dá para saber). Antes do pagamento o
 // Asaas já informa a estimativa; quando o pagamento cai, o webhook atualiza com o
 // valor final. Antecipada: o líquido dos avisos anteriores menos o custo da antecipação.
-async function liquidoDaCobranca(ctx: Contexto, p: AsaasPayment): Promise<number | null> {
-  if (formaAindaIndefinida(p)) return null
-  if (!p.anticipated) return Number(Number(p.netValue ?? p.value).toFixed(2))
+// Também devolve o dia em que a antecipação caiu (nulo = não antecipada).
+async function liquidoDaCobranca(ctx: Contexto, p: AsaasPayment): Promise<{ liquido: number | null; antecipadaEm: string | null }> {
+  if (formaAindaIndefinida(p)) return { liquido: null, antecipadaEm: null }
+  if (!p.anticipated) return { liquido: Number(Number(p.netValue ?? p.value).toFixed(2)), antecipadaEm: null }
 
   const { data } = await ctx.supabase.from('asaas_eventos').select('payload').eq('payment_id', p.id).order('created_at')
   const avisos = ((data ?? []) as { payload: { payment?: AsaasPayment } }[]).flatMap((e) => e.payload.payment ?? [])
@@ -142,7 +143,10 @@ async function liquidoDaCobranca(ctx: Contexto, p: AsaasPayment): Promise<number
     console.error('[asaas] buscar antecipações', p.id, e)
     return []
   })
-  return descontarAntecipacoes(liquidoAntesDaAntecipacao(p, avisos), antecipacoes)
+  const validas = antecipacoes.filter((a) => !['DENIED', 'CANCELLED'].includes(a.status))
+  const antecipadaEm = validas.map((a) => a.anticipationDate).filter((d): d is string => !!d).sort()[0]
+    ?? p.paymentDate ?? p.clientPaymentDate ?? null
+  return { liquido: descontarAntecipacoes(liquidoAntesDaAntecipacao(p, avisos), antecipacoes), antecipadaEm: antecipadaEm?.slice(0, 10) ?? null }
 }
 
 const formaPagamento: Record<string, string> = { PIX: 'pix', BOLETO: 'boleto', CREDIT_CARD: 'cartao_credito', DEBIT_CARD: 'cartao_debito' }
@@ -223,13 +227,16 @@ export async function processarCobranca(
   p: AsaasPayment,
   opcoes: { excluida?: boolean; lancamentoEscolhido?: string } = {},
 ): Promise<Resultado> {
-  const liquidoConhecido = await liquidoDaCobranca(ctx, p)
+  const { liquido: liquidoConhecido, antecipadaEm } = await liquidoDaCobranca(ctx, p)
   // Sem taxa conhecida, o lançamento fica com o valor cheio.
   const valorLancamento = liquidoConhecido ?? Number(p.value)
   const forma = formaPagamento[p.billingType]
   const base = { paymentId: p.id, vencimento: p.dueDate, valorAsaas: Number(p.value), valorLiquido: valorLancamento, status: p.status }
   const excluida = opcoes.excluida || p.deleted
   const status = statusDoLancamento(p.status)
+  // Parcela antecipada já caiu na conta: entra no mês da antecipação, não no do
+  // vencimento (senão a anual parcelada e antecipada "recebe" de novo todo mês).
+  const dataLancamento = status === 'recebido' && antecipadaEm ? antecipadaEm : p.dueDate
   const camposAsaas = {
     asaas_status: excluida ? 'DELETED' : p.status,
     asaas_invoice_url: p.invoiceUrl,
@@ -261,7 +268,7 @@ export async function processarCobranca(
       status: manterRecebido(ligado, status),
       // A forma informada pelo Asaas vale mais que a do lançamento.
       forma_pagamento: forma ?? ligado.forma_pagamento ?? null,
-      ...(ligado.asaas_criado ? { valor: valorLancamento, data: p.dueDate } : {}),
+      ...(ligado.asaas_criado ? { valor: valorLancamento, data: dataLancamento } : {}),
       updated_at: new Date().toISOString(),
     }).eq('id', ligado.id)
     if (error) throw error
@@ -345,7 +352,7 @@ export async function processarCobranca(
     tipo: 'receita',
     descricao: p.description || `${saas ? labelLinha(saas) : 'Cobrança'} — ${cliente.nome}`,
     valor: valorLancamento,
-    data: p.dueDate,
+    data: dataLancamento,
     status,
     categoria_id: categoria,
     cliente_id: cliente.id,

@@ -30,6 +30,7 @@ export type AsaasAntecipacao = {
   payment: string | null
   status: string // PENDING | DENIED | CREDITED | DEBITED | CANCELLED | OVERDUE | SCHEDULED
   fee: number | null
+  anticipationDate?: string | null // dia em que o valor antecipado caiu na conta
 }
 
 export type AsaasSubscription = {
