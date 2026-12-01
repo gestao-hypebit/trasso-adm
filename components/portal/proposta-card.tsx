@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { PERIODOS, resumoInvestimento } from '@/lib/propostas/itens'
 import { PdfDownloadLinkClient } from '@/components/portal/pdf-download-link-client'
 import { AprovarPropostaButton } from '@/components/portal/aprovar-proposta-button'
 import { RecusarPropostaButton } from '@/components/portal/recusar-proposta-button'
@@ -38,6 +39,7 @@ export function PropostaCard({ token, proposta, logoUrl, agenciaNome }: {
   const subtotal = itens.reduce((s, i) => s + i.quantidade * i.valor_unitario, 0)
   const desconto = subtotal * (proposta.desconto_percentual / 100)
   const total = subtotal - desconto
+  const inv = resumoInvestimento(itens, proposta.desconto_percentual)
   const podeDecidir = proposta.status === 'enviada' || proposta.status === 'em_negociacao'
 
   return (
@@ -99,10 +101,30 @@ export function PropostaCard({ token, proposta, logoUrl, agenciaNome }: {
               </div>
             )}
             <Separator className="bg-brand-violeta/20" />
-            <div className="flex justify-between">
-              <span className="font-bold text-brand-lavanda">Total</span>
-              <span className="font-bold text-brand-lima text-lg">{formatCurrency(total)}</span>
-            </div>
+            {inv.recorrentes.length === 0 ? (
+              <div className="flex justify-between">
+                <span className="font-bold text-brand-lavanda">Total</span>
+                <span className="font-bold text-brand-lima text-lg">{formatCurrency(total)}</span>
+              </div>
+            ) : (
+              <>
+                {inv.mostraInicial && (
+                  <div className="flex justify-between">
+                    <span className="font-bold text-brand-lavanda">Inicial</span>
+                    <span className="font-bold text-brand-lima text-lg">{formatCurrency(inv.subtotalAvulso * inv.fator)}</span>
+                  </div>
+                )}
+                {inv.porPeriodo.map(g => (
+                  <div key={g.periodo} className="flex justify-between">
+                    <span className="font-bold text-brand-lavanda">Recorrência</span>
+                    <span className="font-bold text-brand-lima text-lg">
+                      {formatCurrency(g.valor * inv.fator)}
+                      <span className="text-xs font-medium text-brand-lavanda/60">{PERIODOS[g.periodo]?.sufixo ?? ''}</span>
+                    </span>
+                  </div>
+                ))}
+              </>
+            )}
           </div>
         </div>
 

@@ -171,6 +171,11 @@ export async function PaginaProposta({ token, id }: { token: string; id: string 
     ? { valor: inv.subtotalAvulso * inv.fator, sufixo: '' }
     : { valor: (inv.porPeriodo[0]?.valor ?? 0) * inv.fator, sufixo: PERIODOS[inv.porPeriodo[0]?.periodo ?? '']?.sufixo ?? '' }
 
+  // Recorrência que acompanha o valor principal ("+ R$ 800/mês"), para não sumir no resumo.
+  const recorrenciaExtra = (inv.mostraInicial ? inv.porPeriodo : inv.porPeriodo.slice(1))
+    .map(g => `+ ${formatCurrency(g.valor * inv.fator)}${PERIODOS[g.periodo]?.sufixo ?? ''}`)
+    .join(' ')
+
   const etapaAtual = aprovada ? 2 : 1
 
   return (
@@ -258,6 +263,7 @@ export async function PaginaProposta({ token, id }: { token: string; id: string 
               <a href="#investimento" className="pp-foco inline-flex items-center gap-1 text-sm font-semibold text-[#A8F300] hover:underline">
                 {formatCurrency(principal.valor)}{principal.sufixo} <ArrowDown className="h-3.5 w-3.5" />
               </a>
+              {recorrenciaExtra && <span className="block text-xs text-[#F7F2FF]/60">{recorrenciaExtra} <span className="text-[#F7F2FF]/40">recorrente</span></span>}
             </dd>
           </div>
         </dl>
@@ -455,7 +461,7 @@ export async function PaginaProposta({ token, id }: { token: string; id: string 
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-8">
             <div className="min-w-0">
               <p className="truncate text-xs text-[#F7F2FF]/50">{proposta.titulo}</p>
-              <p className="text-sm font-semibold">{formatCurrency(principal.valor)}<span className="font-normal text-[#F7F2FF]/50">{principal.sufixo}</span></p>
+              <p className="text-sm font-semibold">{formatCurrency(principal.valor)}<span className="font-normal text-[#F7F2FF]/50">{principal.sufixo}</span>{recorrenciaExtra && <span className="ml-1.5 font-normal text-[#F7F2FF]/60">{recorrenciaExtra}</span>}</p>
             </div>
             <DecisaoProposta token={token} propostaId={proposta.id} numero={proposta.numero} agenciaNome={agenciaNome} compacto />
           </div>
