@@ -210,7 +210,7 @@ export default function SiteClientePage({ params }: { params: Promise<{ id: stri
               </CardContent>
             </Card>
 
-            <AcessosCliente clienteId={site.cliente_id} emailSugerido={site.clientes?.email ?? null} />
+            <AcessosCliente siteId={site.id} clienteId={site.cliente_id} emailSugerido={site.clientes?.email ?? null} />
 
             {/* Dados */}
             <Card>

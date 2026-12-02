@@ -19,14 +19,26 @@ export type ClienteAcesso = {
   acessoId: string
   email: string
   nome: string | null
-  clienteId: string
-  clienteNome: string
+  clienteId: string | null
+  clienteNome: string | null
   clienteEmpresa: string | null
   portalToken: string | null
 }
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 const db = () => createServiceClient() as any
+
+// Pessoa com login ativo e pelo menos um site liberado (site_acessos).
+async function acessoAtivo(supabase: any, email: string): Promise<{ id: string } | null> {
+  const { data } = await supabase
+    .from('cliente_acessos')
+    .select('id, site_acessos!inner(site_id)')
+    .eq('email', email)
+    .eq('ativo', true)
+    .eq('site_acessos.ativo', true)
+    .maybeSingle()
+  return data ? { id: data.id } : null
+}
 
 export function normalizarEmail(email: string) {
   return email.trim().toLowerCase().slice(0, 200)
@@ -50,7 +62,7 @@ export async function gerarCodigo(emailBruto: string): Promise<PedidoCodigo> {
     return { ok: false, erro: `Muitos pedidos seguidos. Espere ${JANELA_MINUTOS} minutos e tente de novo.` }
   }
 
-  const { data: acesso } = await supabase.from('cliente_acessos').select('id').eq('email', email).eq('ativo', true).maybeSingle()
+  const acesso = await acessoAtivo(supabase, email)
   if (!acesso) return { ok: true, codigo: null }
 
   // Um código válido por vez.
@@ -95,7 +107,7 @@ export async function confirmarCodigo(emailBruto: string, codigoBruto: string): 
 
   await supabase.from('cliente_codigos').update({ usado: true }).eq('id', registro.id)
 
-  const { data: acesso } = await supabase.from('cliente_acessos').select('id').eq('email', email).eq('ativo', true).maybeSingle()
+  const acesso = await acessoAtivo(supabase, email)
   if (!acesso) return invalido
 
   const token = randomBytes(32).toString('base64url')
@@ -125,21 +137,22 @@ export const getClienteLogado = cache(async (): Promise<ClienteAcesso | null> =>
 
   const { data } = await db()
     .from('cliente_sessoes')
-    .select('expira_em, cliente_acessos!inner(id, email, nome, ativo, clientes!inner(id, nome, empresa, portal_token, portal_ativo))')
+    .select('expira_em, cliente_acessos!inner(id, email, nome, ativo, clientes(id, nome, empresa, portal_token, portal_ativo))')
     .eq('token_hash', sha256(token))
     .maybeSingle()
   if (!data || new Date(data.expira_em) < new Date()) return null
   const a = data.cliente_acessos
-  if (!a?.ativo || !a.clientes) return null
+  if (!a?.ativo) return null
+  const c = a.clientes
 
   return {
     acessoId: a.id,
     email: a.email,
     nome: a.nome,
-    clienteId: a.clientes.id,
-    clienteNome: a.clientes.nome,
-    clienteEmpresa: a.clientes.empresa,
-    portalToken: a.clientes.portal_ativo ? a.clientes.portal_token : null,
+    clienteId: c?.id ?? null,
+    clienteNome: c?.nome ?? null,
+    clienteEmpresa: c?.empresa ?? null,
+    portalToken: c?.portal_ativo ? c.portal_token : null,
   }
 })
 

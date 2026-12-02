@@ -32,7 +32,7 @@ export default async function MeuSiteLayout({ children }: { children: React.Reac
               </Link>
             )}
             <div className="hidden text-right sm:block">
-              <p className="text-sm font-medium leading-none text-brand-lavanda">{cliente.nome || cliente.clienteNome}</p>
+              <p className="text-sm font-medium leading-none text-brand-lavanda">{cliente.nome || cliente.clienteNome || cliente.email}</p>
               <p className="mt-1 text-[11px] text-brand-lavanda/40">{cliente.clienteEmpresa || cliente.email}</p>
             </div>
             <form action={sair}>

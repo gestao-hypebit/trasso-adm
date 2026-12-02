@@ -3,8 +3,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { getClienteLogado } from '@/lib/cliente-auth/sessao'
 
-// Quem pode mexer num site: alguém da equipe (login do administrativo) ou o
-// cliente dono do site (login da área do cliente). Toda server action do
+// Quem pode mexer num site: alguém da equipe (login do administrativo) ou uma
+// pessoa com acesso liberado a este site (site_acessos, login da área do cliente). Toda server action do
 // editor passa por aqui antes de ler ou gravar com a service role.
 //
 // A mesma pessoa pode estar com os dois logins no navegador (ex.: a equipe
@@ -16,7 +16,7 @@ export type Papel = 'equipe' | 'cliente'
 
 export type Editor =
   | { tipo: 'equipe'; nome: string }
-  | { tipo: 'cliente'; nome: string; clienteId: string }
+  | { tipo: 'cliente'; nome: string; acessoId: string }
 
 export type SiteAutorizado = {
   id: string
@@ -37,13 +37,14 @@ async function editorEquipe(): Promise<Editor | null> {
 
 async function editorCliente(): Promise<Editor | null> {
   const cliente = await getClienteLogado()
-  return cliente ? { tipo: 'cliente', nome: cliente.nome || cliente.email, clienteId: cliente.clienteId } : null
+  return cliente ? { tipo: 'cliente', nome: cliente.nome || cliente.email, acessoId: cliente.acessoId } : null
 }
 
 export async function autorizarSite(siteId: string, preferir: Papel = 'equipe'): Promise<{ editor: Editor; site: SiteAutorizado } | null> {
   if (!/^[0-9a-f-]{36}$/i.test(siteId)) return null
 
-  const { data: site } = await (createServiceClient() as any)
+  const db = createServiceClient() as any
+  const { data: site } = await db
     .from('sites_clientes')
     .select('id, cliente_id, nome, dominio, ativo, chave_hash')
     .eq('id', siteId)
@@ -55,7 +56,12 @@ export async function autorizarSite(siteId: string, preferir: Papel = 'equipe'):
     const editor = await obter()
     if (!editor) continue
     if (editor.tipo === 'equipe') return { editor, site: site as SiteAutorizado }
-    if (site.cliente_id === editor.clienteId && site.ativo) return { editor, site: site as SiteAutorizado }
+    if (!site.ativo) continue
+    const { data: liberado } = await db
+      .from('site_acessos').select('site_id')
+      .eq('site_id', site.id).eq('acesso_id', editor.acessoId).eq('ativo', true)
+      .maybeSingle()
+    if (liberado) return { editor, site: site as SiteAutorizado }
   }
   return null
 }

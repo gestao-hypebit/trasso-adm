@@ -8,13 +8,16 @@ export default async function MeuSitePage() {
   const cliente = await getClienteLogado()
   if (!cliente) redirect('/entrar')
 
+  // Só os sites liberados para esta pessoa (pode ser de mais de um cliente).
   const { data } = await (createServiceClient() as any)
-    .from('sites_clientes')
-    .select('id, nome, dominio')
-    .eq('cliente_id', cliente.clienteId)
+    .from('site_acessos')
+    .select('sites_clientes!inner(id, nome, dominio, ativo, created_at)')
+    .eq('acesso_id', cliente.acessoId)
     .eq('ativo', true)
-    .order('created_at')
-  const sites = (data ?? []) as { id: string; nome: string; dominio: string | null }[]
+    .eq('sites_clientes.ativo', true)
+  const sites = ((data ?? []) as { sites_clientes: { id: string; nome: string; dominio: string | null; created_at: string } }[])
+    .map((r) => r.sites_clientes)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
 
   if (sites.length === 1) redirect(`/meu-site/${sites[0].id}`)
 

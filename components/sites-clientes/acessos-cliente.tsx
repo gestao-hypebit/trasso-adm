@@ -10,9 +10,13 @@ import { createClient } from '@/lib/supabase/client'
 import { formatRelative } from '@/lib/utils'
 
 type Acesso = { id: string; email: string; nome: string | null; ativo: boolean; ultimo_acesso: string | null }
+type Linha = { ativo: boolean; cliente_acessos: Acesso }
 
-// Quem do cliente pode entrar em /entrar (vale para todos os sites do cliente).
-export function AcessosCliente({ clienteId, emailSugerido }: { clienteId: string; emailSugerido: string | null }) {
+const CAMPOS = 'ativo, cliente_acessos!inner(id, email, nome, ativo, ultimo_acesso)'
+
+// Quem pode entrar em /entrar e editar ESTE site. A pessoa (e-mail) é uma só
+// e pode estar liberada em quantos sites forem, de qualquer cliente.
+export function AcessosCliente({ siteId, clienteId, emailSugerido }: { siteId: string; clienteId: string; emailSugerido: string | null }) {
   const [acessos, setAcessos] = useState<Acesso[]>([])
   const [carregando, setCarregando] = useState(true)
   const [email, setEmail] = useState('')
@@ -21,43 +25,64 @@ export function AcessosCliente({ clienteId, emailSugerido }: { clienteId: string
   const [erro, setErro] = useState<string | null>(null)
   const [copiado, setCopiado] = useState(false)
 
+  // "ativo" mostrado é o do vínculo com este site.
+  const deLinha = (l: Linha): Acesso => ({ ...l.cliente_acessos, ativo: l.ativo })
+
   useEffect(() => {
     ;(createClient() as any)
-      .from('cliente_acessos').select('id, email, nome, ativo, ultimo_acesso').eq('cliente_id', clienteId).order('created_at')
-      .then(({ data, error }: { data: Acesso[] | null; error: unknown }) => {
-        if (error) setErro('Não foi possível carregar. A migration 20261111000000_cliente_login_conteudo.sql já foi aplicada?')
-        setAcessos(data ?? [])
+      .from('site_acessos').select(CAMPOS).eq('site_id', siteId).order('created_at')
+      .then(({ data, error }: { data: Linha[] | null; error: unknown }) => {
+        if (error) setErro('Não foi possível carregar. A migration 20261117000000_site_acessos.sql já foi aplicada?')
+        setAcessos((data ?? []).map(deLinha))
         setCarregando(false)
       })
-  }, [clienteId])
+  }, [siteId])
 
   async function adicionar(e: React.FormEvent) {
     e.preventDefault()
     const limpo = email.trim().toLowerCase()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(limpo)) return setErro('E-mail inválido.')
+    if (acessos.some((a) => a.email === limpo)) return setErro('Este e-mail já tem acesso a este site.')
     setSalvando(true)
     setErro(null)
-    const { data, error } = await (createClient() as any)
-      .from('cliente_acessos').insert({ cliente_id: clienteId, email: limpo, nome: nome.trim() || null })
-      .select('id, email, nome, ativo, ultimo_acesso').single()
-    setSalvando(false)
-    if (error) return setErro(error.code === '23505' ? 'Este e-mail já tem acesso (aqui ou em outro cliente).' : 'Não foi possível adicionar.')
-    setAcessos((a) => [...a, data])
-    setEmail('')
-    setNome('')
+    const db = createClient() as any
+    try {
+      // A pessoa pode já existir (liberada em outro site): reaproveita.
+      let { data: pessoa } = await db.from('cliente_acessos').select('id, nome').eq('email', limpo).maybeSingle()
+      if (!pessoa) {
+        const r = await db.from('cliente_acessos').insert({ cliente_id: clienteId, email: limpo, nome: nome.trim() || null }).select('id, nome').single()
+        if (r.error) throw r.error
+        pessoa = r.data
+      } else {
+        // Reativa o login caso tenha sido pausado; completa o nome se faltava.
+        await db.from('cliente_acessos').update({ ativo: true, ...(!pessoa.nome && nome.trim() ? { nome: nome.trim() } : {}) }).eq('id', pessoa.id)
+      }
+      const { data, error } = await db.from('site_acessos').insert({ site_id: siteId, acesso_id: pessoa.id }).select(CAMPOS).single()
+      if (error) throw error
+      setAcessos((a) => [...a, deLinha(data)])
+      setEmail('')
+      setNome('')
+    } catch (e: any) {
+      setErro(e?.code === '23505' ? 'Este e-mail já tem acesso a este site.' : 'Não foi possível adicionar.')
+    } finally {
+      setSalvando(false)
+    }
   }
 
   async function alternar(a: Acesso) {
-    const db = createClient() as any
-    const { error } = await db.from('cliente_acessos').update({ ativo: !a.ativo }).eq('id', a.id)
+    const { error } = await (createClient() as any).from('site_acessos').update({ ativo: !a.ativo }).eq('site_id', siteId).eq('acesso_id', a.id)
     if (error) return setErro('Não foi possível alterar.')
     setAcessos((l) => l.map((x) => (x.id === a.id ? { ...x, ativo: !a.ativo } : x)))
   }
 
   async function remover(a: Acesso) {
-    if (!window.confirm(`Remover o acesso de ${a.email}? A pessoa sai da área do cliente na hora.`)) return
-    const { error } = await (createClient() as any).from('cliente_acessos').delete().eq('id', a.id)
+    if (!window.confirm(`Remover o acesso de ${a.email} a este site? Os outros sites dessa pessoa continuam liberados.`)) return
+    const db = createClient() as any
+    const { error } = await db.from('site_acessos').delete().eq('site_id', siteId).eq('acesso_id', a.id)
     if (error) return setErro('Não foi possível remover.')
+    // Sem nenhum site, a pessoa deixa de existir (e as sessões dela caem junto).
+    const { count } = await db.from('site_acessos').select('site_id', { count: 'exact', head: true }).eq('acesso_id', a.id)
+    if (count === 0) await db.from('cliente_acessos').delete().eq('id', a.id)
     setAcessos((l) => l.filter((x) => x.id !== a.id))
   }
 
@@ -74,7 +99,7 @@ export function AcessosCliente({ clienteId, emailSugerido }: { clienteId: string
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-xs text-brand-lavanda/50">
-          Quem estiver aqui entra em <span className="font-mono text-brand-lavanda/70">/entrar</span> com um código no e-mail, edita o site e vê os contatos.
+          Quem estiver aqui entra em <span className="font-mono text-brand-lavanda/70">/entrar</span> com um código no e-mail, edita este site e vê os contatos. A mesma pessoa pode ser liberada em outros sites.
         </p>
         <Button size="sm" variant="outline" className="gap-2" onClick={copiarLink}>
           {copiado ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {copiado ? 'Copiado' : 'Copiar link de acesso'}
@@ -92,7 +117,7 @@ export function AcessosCliente({ clienteId, emailSugerido }: { clienteId: string
                     {a.nome && <>{a.email} · </>}{a.ultimo_acesso ? `entrou ${formatRelative(a.ultimo_acesso)}` : 'nunca entrou'}
                   </p>
                 </div>
-                <button type="button" onClick={() => alternar(a)} title={a.ativo ? 'Pausar acesso' : 'Reativar acesso'}>
+                <button type="button" onClick={() => alternar(a)} title={a.ativo ? 'Pausar acesso a este site' : 'Reativar acesso a este site'}>
                   <Badge variant={a.ativo ? 'ativo' : 'inativo'}>{a.ativo ? 'Ativo' : 'Pausado'}</Badge>
                 </button>
                 <button type="button" onClick={() => remover(a)} title="Remover" aria-label="Remover acesso"
