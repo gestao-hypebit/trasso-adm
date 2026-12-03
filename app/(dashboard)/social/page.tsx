@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarDays, ClipboardList, Eye, Loader2, Megaphone, Plus, Search } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronUp, ClipboardList, Eye, Loader2, Megaphone, Plus, Search } from 'lucide-react'
 import { Header } from '@/components/layout/header'
 import { PageHeader } from '@/components/layout/page-header'
 import { Card, CardContent } from '@/components/ui/card'
@@ -28,6 +28,9 @@ type Opcao = { id: string; nome: string; empresa: string | null }
 type BriefingLinha = { cliente_id: string; status: StatusBriefing; created_at: string }
 type Aba = 'planejamentos' | 'clientes'
 
+// Quantos planejamentos de cada cliente aparecem antes do "Ver todos".
+const POR_GRUPO = 3
+
 const proximoMes = () => {
   const d = new Date()
   d.setDate(1)
@@ -49,6 +52,16 @@ export default function SocialPage() {
   const [briefings, setBriefings] = useState<BriefingLinha[]>([])
   const [erroBriefing, setErroBriefing] = useState<string | null>(null)
   const [gerarBriefing, setGerarBriefing] = useState(false)
+  const [abertos, setAbertos] = useState<Set<string>>(new Set())
+
+  function alternarGrupo(id: string) {
+    setAbertos((atual) => {
+      const novo = new Set(atual)
+      if (novo.has(id)) novo.delete(id)
+      else novo.add(id)
+      return novo
+    })
+  }
 
   // A aba fica na URL (?aba=clientes) para o "voltar" da página do cliente cair nela.
   useEffect(() => {
@@ -106,6 +119,18 @@ export default function SocialPage() {
 
   const termo = busca.toLowerCase()
   const visiveis = planos.filter((p) => !termo || [p.titulo, p.clientes?.nome, p.clientes?.empresa].some((v) => v?.toLowerCase().includes(termo)))
+
+  // Um grupo por cliente, na ordem do planejamento mais recente (planos já vem por mês, do mais novo).
+  const grupos: { cliente_id: string; nome: string; planos: Linha[]; pendentes: number }[] = []
+  for (const p of visiveis) {
+    let g = grupos.find((x) => x.cliente_id === p.cliente_id)
+    if (!g) {
+      g = { cliente_id: p.cliente_id, nome: p.clientes?.empresa || p.clientes?.nome || 'Cliente', planos: [], pendentes: 0 }
+      grupos.push(g)
+    }
+    g.planos.push(p)
+    if (p.status === 'enviado') g.pendentes++
+  }
 
   // Clientes de social media: quem tem planejamento ou briefing. O status é o do briefing mais recente.
   const clientesSocial = clientes
@@ -192,8 +217,27 @@ export default function SocialPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {visiveis.map((p) => {
+          <div className="space-y-8">
+            {grupos.map((g) => {
+              const aberto = abertos.has(g.cliente_id)
+              const mostrar = aberto ? g.planos : g.planos.slice(0, POR_GRUPO)
+              const ocultos = g.planos.length - POR_GRUPO
+              return (
+                <section key={g.cliente_id}>
+                  <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <Link href={`/social/clientes/${g.cliente_id}`} className="text-base font-semibold text-brand-lavanda hover:text-brand-lima">{g.nome}</Link>
+                    <span className="text-xs text-brand-lavanda/40">
+                      {g.planos.length} planejamento{g.planos.length === 1 ? '' : 's'}
+                      {g.pendentes > 0 && <span className="text-brand-rosa/80"> · {g.pendentes} aguardando o cliente</span>}
+                    </span>
+                    {ocultos > 0 && (
+                      <button type="button" onClick={() => alternarGrupo(g.cliente_id)} className="ml-auto flex items-center gap-1 text-xs text-brand-lavanda/50 hover:text-brand-lavanda">
+                        {aberto ? <>Mostrar menos <ChevronUp className="h-3.5 w-3.5" /></> : <>Ver todos ({g.planos.length}) <ChevronDown className="h-3.5 w-3.5" /></>}
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {mostrar.map((p) => {
               const st = STATUS_PLANEJAMENTO[p.status] ?? STATUS_PLANEJAMENTO.rascunho
               const total = p.social_posts.length
               const aprovados = p.social_posts.filter((x) => x.aprovacao === 'aprovado').length
@@ -208,8 +252,7 @@ export default function SocialPage() {
                           <span className="text-sm font-bold text-brand-lima">{p.mes.slice(2, 4)}</span>
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium text-brand-lavanda group-hover:text-brand-lima">{p.clientes?.empresa || p.clientes?.nome}</p>
-                          <p className="truncate text-xs text-brand-lavanda/40">{nomePeriodo(p.mes, p.data_fim)}</p>
+                          <p className="truncate font-medium text-brand-lavanda group-hover:text-brand-lima">{nomePeriodo(p.mes, p.data_fim)}</p>
                         </div>
                         <Badge variant={st.variant}>{st.label}</Badge>
                       </div>
@@ -235,6 +278,11 @@ export default function SocialPage() {
                 </Link>
               )
             })}
+                  </div>
+                </section>
+              )
+            })}
+            {grupos.length === 0 && <p className="py-10 text-center text-sm text-brand-lavanda/40">Nenhum planejamento encontrado.</p>}
           </div>
         )}
       </main>
