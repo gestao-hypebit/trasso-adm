@@ -21,6 +21,7 @@ import { normalizarUtm } from '@/lib/leads/utm'
 import { TemperaturaBadge } from '@/components/leads/temperatura-badge'
 import { LeadContatos } from '@/components/leads/lead-contatos'
 import { ProximoPasso } from '@/components/leads/proximo-passo'
+import { SdrSugestao } from '@/components/leads/sdr-sugestao'
 import { useAviso } from '@/components/ui/toaster'
 import type { LeadContato } from '@/lib/leads/contatos'
 
@@ -45,10 +46,15 @@ export type Lead = {
   created_at: string
   formulario_id: string | null
   formularios: { nome: string } | null
+  // Sugestão do agente SDR da Central (migration 20261203000000_lead_sdr.sql).
+  sdr_mensagem: string | null
+  sdr_analise: string | null
+  sdr_status: 'pedido' | 'pronto' | 'erro' | null
+  sdr_atualizado_em: string | null
 }
 
 export const LEAD_SELECT =
-  'id, nome, email, telefone, empresa, respostas, status, origem, frente, pagina, utm, cliente_id, observacoes, valor_estimado, motivo_perda, proximo_contato, etapa_desde, created_at, formulario_id, formularios(nome)'
+  'id, nome, email, telefone, empresa, respostas, status, origem, frente, pagina, utm, cliente_id, observacoes, valor_estimado, motivo_perda, proximo_contato, etapa_desde, created_at, formulario_id, formularios(nome), sdr_mensagem, sdr_analise, sdr_status, sdr_atualizado_em'
 
 // Respostas que já aparecem no cabeçalho (ou no selo de temperatura) não se repetem na lista.
 const CHAVES_CABECALHO = ['nome', 'email', 'telefone', 'empresa', 'classificacao', 'pontuacao']
@@ -183,7 +189,8 @@ export function LeadDetalheDialog({ lead, onOpenChange, onChange, onDelete, onCo
     if (atual.status === 'novo') atualizar({ status: 'em_contato' })
   }
 
-  const whatsapp = whatsappUrl(atual.telefone, `Oi ${atual.nome.split(' ')[0]}! Aqui é da ${labelFrenteLead(atual.frente)}, recebemos seu contato.`)
+  // Com sugestão do SDR, o botão do WhatsApp já abre com ela.
+  const whatsapp = whatsappUrl(atual.telefone, atual.sdr_mensagem || `Oi ${atual.nome.split(' ')[0]}! Aqui é da ${labelFrenteLead(atual.frente)}, recebemos seu contato.`)
   const extras = atual.respostas.filter((r) => !CHAVES_CABECALHO.includes(r.chave))
   const utm = Object.entries(normalizarUtm(atual.utm)).filter(([k]) => k !== 'fbclid')
   const temperatura = temperaturaDoLead(atual)
@@ -213,6 +220,8 @@ export function LeadDetalheDialog({ lead, onOpenChange, onChange, onDelete, onCo
             </Button>
           )}
         </div>
+
+        <SdrSugestao lead={atual} onAtualizado={(campos) => onChange({ ...atual, ...campos })} marcarContato={marcarContato} />
 
         <ProximoPasso lead={atual} atualizar={atualizar} garantirCliente={garantirCliente} marcarContato={marcarContato} />
 

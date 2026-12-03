@@ -98,7 +98,8 @@ function LeadCard({ lead, toques = 0, hoje, onAbrir, onWhatsapp, fantasma = fals
   const aberto = !FECHADAS.includes(lead.status)
   const parado = aberto && diasDesde(lead.etapa_desde) > DIAS_PARADO
   const passo = aberto && proximoPasso(lead.status)
-  const zap = whatsappUrl(lead.telefone, lead.status === 'novo' ? mensagemWhatsapp.primeiroContato(lead.nome, labelFrenteLead(lead.frente)) : undefined)
+  // Com sugestão do SDR pronta, o WhatsApp do card já abre com ela.
+  const zap = whatsappUrl(lead.telefone, lead.sdr_mensagem || (lead.status === 'novo' ? mensagemWhatsapp.primeiroContato(lead.nome, labelFrenteLead(lead.frente)) : undefined))
   return (
     <Card className={cn('cursor-pointer hover:border-white/[0.15] transition-colors', fantasma && 'rotate-2 shadow-2xl')} onClick={onAbrir}>
       <CardContent className="p-3 space-y-1.5">

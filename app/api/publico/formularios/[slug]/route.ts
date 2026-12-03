@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
+import { pedirSugestaoSdr } from '@/lib/leads/sdr'
 import { createServiceClient } from '@/lib/supabase/service'
 import { validarRespostas, type Campo } from '@/lib/leads/formulario'
 import { temperaturaDoLead, VALOR_PADRAO_POR_FORMULARIO } from '@/lib/leads/trafego'
@@ -80,9 +81,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
         pagina: body.pagina?.slice(0, 500) ?? null,
         utm: Object.keys(utm).length > 0 ? utm : null,
       })
-      .select('id')
+      .select('id, nome, frente')
       .single()
     if (error) throw error
+
+    // O agente SDR da Central prepara a 1ª mensagem com base nas respostas. Roda depois da
+    // resposta ao site e nunca derruba o recebimento do lead.
+    after(() => pedirSugestaoSdr(lead).catch((e) => console.error('[leads] sdr', e)))
 
     // Aviso no sino do header. Não pode derrubar o recebimento do lead.
     try {
