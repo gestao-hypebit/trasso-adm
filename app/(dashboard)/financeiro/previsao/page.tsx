@@ -15,13 +15,14 @@ import { Input } from '@/components/ui/input'
 import { FinanceiroSubNav } from '@/components/financeiro/financeiro-sub-nav'
 import { createClient } from '@/lib/supabase/client'
 import { formatCurrency, toISODateLocal, addMonthsISO, cn } from '@/lib/utils'
+import { ehAnual } from '@/lib/financeiro/anual'
 import { calcularMrr, type LancamentoMrr } from '@/lib/mrr'
 import { Carregando } from '@/components/ui/carregando'
 
 // Paleta validada (CVD + contraste) contra a superfície escura #141318.
 const COR = { confirmado: '#76A000', saas: '#8B5CF6', pipeline: '#2E9FD0', despesas: '#E0457B' }
 
-type Lanc = { tipo: string; valor: number; data: string; categoria_id: string | null }
+type Lanc = { tipo: string; valor: number; data: string; descricao: string; categoria_id: string | null }
 type Proposta = { id: string; numero: string; titulo: string; status: string; valor_final: number; validade: string | null; clientes: { nome: string } | null }
 type Mes = { key: string; label: string; confirmado: number; saas: number; pipeline: number; total: number; despesas: number; saldo: number }
 
@@ -71,7 +72,7 @@ export default function PrevisaoPage() {
       const { data: cats } = await supabase.from('categorias_financeiras').select('id').eq('tipo', 'receita').eq('recorrente', true)
       const recorrentes: string[] = (cats ?? []).map((c: { id: string }) => c.id)
       const [{ data: l }, { data: m }, { data: p }] = await Promise.all([
-        supabase.from('lancamentos').select('tipo, valor, data, categoria_id').eq('status', 'pendente'),
+        supabase.from('lancamentos').select('tipo, valor, data, descricao, categoria_id').eq('status', 'pendente'),
         recorrentes.length
           ? supabase.from('lancamentos')
               .select('valor, data, status, descricao, cliente_id, clientes(nome, whatsapp, telefone), categorias_financeiras(nome)')
@@ -105,12 +106,13 @@ export default function PrevisaoPage() {
       if (l.tipo === 'receita' && l.data < hoje) { atrasado += valor; continue }
       const m = porKey[l.data.slice(0, 7)]
       if (!m || l.data < hoje) continue
-      // Mensalidades já estão representadas pelo MRR.
-      if (l.tipo === 'receita' && !(l.categoria_id && categoriasRecorrentes.includes(l.categoria_id))) m.confirmado += valor
+      // Mensalidades já estão representadas pelo MRR (menos o plano anual, que fica fora dele aqui).
+      if (l.tipo === 'receita' && (ehAnual(l.descricao) || !(l.categoria_id && categoriasRecorrentes.includes(l.categoria_id)))) m.confirmado += valor
       if (l.tipo === 'despesa') m.despesas += valor
     }
 
-    const recorrente = calcularMrr(mensalidades, hoje)
+    // Plano anual pago já entrou no caixa: não é dinheiro a receber nos próximos meses.
+    const recorrente = calcularMrr(mensalidades.filter((l) => !ehAnual(l.descricao)), hoje)
     const mrr = recorrente.mrr
     for (const m of meses) m.saas = mrr
 
@@ -141,7 +143,7 @@ export default function PrevisaoPage() {
 
   const kpis = [
     { label: `Receita prevista (${horizonte} meses)`, valor: calc.total, sub: `${formatCurrency(calc.total / horizonte)}/mês em média`, cor: 'text-brand-lavanda' },
-    { label: 'Mensalidades (MRR)', valor: calc.mrr, sub: `${calc.qtdAtivos} cliente(s) pagando mensalidade`, cor: 'text-brand-lavanda' },
+    { label: 'Mensalidades a receber', valor: calc.mrr, sub: `${calc.qtdAtivos} cliente(s) pagando mensalidade`, cor: 'text-brand-lavanda' },
     { label: 'Pipeline ponderado', valor: calc.totalPipeline, sub: `${propostas.length} proposta(s) em aberto`, cor: 'text-brand-lavanda' },
     { label: 'Saldo previsto', valor: calc.saldo, sub: `após ${formatCurrency(calc.totalDespesas)} em despesas`, cor: calc.saldo >= 0 ? 'text-brand-lima' : 'text-brand-rosa' },
   ]
@@ -300,7 +302,7 @@ export default function PrevisaoPage() {
                 ))}
                 <p className="flex gap-1.5 text-[11px] text-brand-lavanda/40">
                   <Info className="h-3.5 w-3.5 shrink-0" />
-                  O pipeline entra no mês da validade da proposta. Mensalidades pendentes ficam fora do &quot;confirmado&quot; para não somar duas vezes com o MRR.
+                  O pipeline entra no mês da validade da proposta. Mensalidades pendentes ficam fora do &quot;confirmado&quot; para não somar duas vezes com o MRR. Plano anual já pago não entra: o dinheiro já caiu.
                 </p>
               </CardContent>
             </Card>

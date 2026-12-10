@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
 
   const [resClientes, resLanc, resCats, resServicos, resTaxas, asaas] = await Promise.all([
     db.from('clientes').select(`${campos}, asaas_customer_id`).order('nome'),
-    lancsDaLinha(`${camposLanc}, asaas_payment_id`),
+    lancsDaLinha(`${camposLanc}, asaas_payment_id, asaas_valor`),
     db.from('categorias_financeiras').select('id, nome, recorrente').eq('tipo', 'receita').order('nome'),
     db.from('assinatura_servicos').select('chave, linha, descricao'),
     // Taxas do Asaas do mês passado e deste (cobrado − o que caiu na conta).

@@ -1,3 +1,4 @@
+import { distribuirAnuais } from '@/lib/financeiro/anual'
 import { addMonthsISO } from '@/lib/utils'
 
 // MRR calculado a partir de lançamentos avulsos de mensalidade (um por cliente por mês).
@@ -7,6 +8,7 @@ import { addMonthsISO } from '@/lib/utils'
 // - Valor mensal do cliente: o do mês atual, ou o do mês anterior se ainda não lançou.
 // - Novo: primeiro mês com mensalidade. Churn: tinha no mês M-1 e não tem no mês M
 //   (só avaliado em meses fechados).
+// - Plano anual: 1/12 por mês durante 12 meses (ver lib/financeiro/anual).
 
 export type LancamentoMrr = {
   valor: number
@@ -71,7 +73,7 @@ export function calcularMrr(lancamentos: LancamentoMrr[], hoje: string) {
   type Acc = { nome: string; categoria: string; whatsapp: string | null; porMes: Map<string, number>; recebidoMes: Set<string>; ultimo: string }
   const porCliente = new Map<string, Acc>()
 
-  for (const l of lancamentos) {
+  for (const l of distribuirAnuais(lancamentos)) {
     if (l.status === 'cancelado' || mesDe(l.data) > mesAtual) continue
     const chave = l.cliente_id ?? `d:${normalizarDescricao(l.descricao)}`
     let c = porCliente.get(chave)

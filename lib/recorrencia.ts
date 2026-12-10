@@ -4,11 +4,14 @@
 //   - tem assinatura da linha no Asaas → valor cobrado (bruto), convertido para
 //     mensal; cancelou no Asaas = saiu;
 //   - senão → mensalidades lançadas no financeiro (categorias marcadas como
-//     recorrentes), como sempre foi.
+//     recorrentes), como sempre foi;
+//   - plano anual (parcelado ou à vista, não é assinatura no Asaas) → 1/12 do valor
+//     cobrado, durante 12 meses.
 // O MRR líquido vem sempre dos lançamentos (o que cai na conta, sem taxas).
 
 import { calcularMrr, type LancamentoMrr } from '@/lib/mrr'
 import { diasEntre } from '@/lib/financeiro'
+import { distribuirAnuais, vendasAnuais } from '@/lib/financeiro/anual'
 import { formatCurrency } from '@/lib/utils'
 import { safras, type Safra } from '@/lib/saas/metricas'
 import { cicloLabel, valorMensal, type AssinaturaAsaas } from '@/lib/asaas/rotulos'
@@ -33,7 +36,7 @@ export type ClienteRec = {
 // Qual SaaS o cliente assina pelo cadastro (nulo = cliente só da agência).
 export const saasDoCliente = (c: Pick<ClienteRec, 'tipo' | 'produto'>): LinhaSaas | null => (temSaas(c.tipo) ? linhaDoProduto(c.produto?.nome) : null)
 
-export type LancRec = LancamentoMrr & { categoria_id: string | null; asaas_payment_id?: string | null; frente: string }
+export type LancRec = LancamentoMrr & { categoria_id: string | null; asaas_payment_id?: string | null; asaas_valor?: number | null; frente: string }
 
 export type Assinante = {
   chave: string
@@ -69,6 +72,8 @@ export type Assinante = {
   ultimoPagamento: string | null
   // Cancelada: quanto ela representava por mês (o que saiu do MRR).
   valorCancelado: number
+  // Plano anual pago em vigor: até quando vale (nulo = não tem).
+  anualAte: string | null
 }
 
 export type AbaLista = 'ativos' | 'aguardando' | 'atraso' | 'canceladas' | 'sem_mensalidade' | 'so_asaas' | 'todos'
@@ -190,6 +195,19 @@ export function montarLinha(linha: LinhaRec, dados: Dados) {
     .filter((l) => l.cliente_id && l.status === 'recebido' && !l.asaas_payment_id && [mesAtual, mesAnterior].includes(l.data.slice(0, 7)))
     .map((l) => l.cliente_id!))
 
+  // Plano anual pago que cobre este mês ou terminou no mês passado (a mesma
+  // tolerância das mensalidades: dá um mês para renovar).
+  const anuaisPorCliente = new Map<string, { bruto: number; liquido: number; ate: string }>()
+  const anuaisPagos = vendasAnuais(mensalidades).filter((v) => v.paga && v.clienteId)
+  for (const mesRef of [mesAtual, mesAnterior]) {
+    const cobertos = new Set(anuaisPorCliente.keys())
+    for (const v of anuaisPagos) {
+      if (cobertos.has(v.clienteId!) || v.inicio.slice(0, 7) > mesRef || v.fim.slice(0, 7) <= mesRef) continue
+      const a = anuaisPorCliente.get(v.clienteId!) ?? { bruto: 0, liquido: 0, ate: v.fim }
+      anuaisPorCliente.set(v.clienteId!, { bruto: a.bruto + v.mensalBruto, liquido: a.liquido + v.mensal, ate: v.fim > a.ate ? v.fim : a.ate })
+    }
+  }
+
   const ativosPorChave = new Map(mrr.ativos.map((a) => [a.chave, a]))
   const linhas: Assinante[] = base.map((c) => {
     const a = ativosPorChave.get(c.id)
@@ -198,20 +216,25 @@ export function montarLinha(linha: LinhaRec, dados: Dados) {
     const peloAsaas = asaasCarregado && subs.daLinha.some((s) => !s.removida)
     const ativas = subs.daLinha.filter(ativa)
     const pagamentos = pagos(c.id)
+    // Assinatura anual do Asaas já conta pela própria assinatura.
+    const anual = ativas.some((s) => s.ciclo === 'YEARLY') ? undefined : anuaisPorCliente.get(c.id)
     // Cancelou no Asaas depois de ter pago e não está pagando por fora: saiu, mesmo
     // que ainda tenha fatura recente do Asaas lançada no financeiro.
-    const semAssinaturaAtiva = asaasCarregado && subs.daLinha.length > 0 && ativas.length === 0 && !pagandoPorFora.has(c.id)
+    const semAssinaturaAtiva = asaasCarregado && subs.daLinha.length > 0 && ativas.length === 0 && !pagandoPorFora.has(c.id) && !anual
     const cancelada = semAssinaturaAtiva && pagamentos.length > 0
     // Assinatura cancelada não é inadimplência: fatura pendente que sobrou no
     // financeiro depois do cancelamento não conta como atraso.
     const atraso = semAssinaturaAtiva ? undefined : atrasoPorCliente.get(c.id)
     return {
       chave: c.id, clienteId: c.id, nome: c.nome.trim(), empresa: c.empresa, whatsapp: c.whatsapp ?? c.telefone,
-      mensalidade: peloAsaas ? ativas.reduce((t, s) => t + valorMensal(s), 0) : a?.valorMensal ?? 0,
+      // O anual entra pelo valor cobrado; no financeiro (a) ele está pelo líquido.
+      mensalidade: peloAsaas
+        ? ativas.reduce((t, s) => t + valorMensal(s), 0) + (anual?.bruto ?? 0)
+        : (a?.valorMensal ?? 0) + (anual ? anual.bruto - anual.liquido : 0),
       liquido: a?.valorMensal ?? (peloAsaas ? ativas.reduce((t, s) => t + valorMensal(s), 0) : 0),
       desde: a?.desde ?? null, mesesPagos: a?.mesesPagos ?? 0,
       pagoEsteMes: (a?.pagoEsteMes ?? false) || (peloAsaas && subs.daLinha.some((s) => s.cobrancasRecentes.some((id) => faturasPagasMes.has(id)))),
-      ativo: peloAsaas ? ativas.length > 0 : !cancelada && !!a,
+      ativo: peloAsaas ? ativas.length > 0 || !!anual : !cancelada && !!a,
       atraso: atraso?.valor ?? 0, diasAtraso: atraso ? diasEntre(atraso.maisAntigo, hoje) : 0, status: c.status,
       asaasCustomerId: c.asaas_customer_id ?? null, assinaturas: subs.todas, idsDaLinha: subs.daLinha.map((s) => s.id),
       fonte: peloAsaas ? 'asaas' : 'financeiro',
@@ -222,6 +245,7 @@ export function montarLinha(linha: LinhaRec, dados: Dados) {
       ultimoPagamento: pagamentos.reduce<string | null>((m, h) => (!m || h.data > m ? h.data : m), null),
       valorCancelado: !cancelada ? 0 : subs.daLinha[0] ? valorMensal(subs.daLinha[0])
         : [...pagamentos].sort((x, y) => y.data.localeCompare(x.data))[0]?.valor ?? 0,
+      anualAte: anual?.ate ?? null,
     }
   })
   // Mensalidades lançadas sem cliente vinculado (identificadas pela descrição).
@@ -232,7 +256,7 @@ export function montarLinha(linha: LinhaRec, dados: Dados) {
       mensalidade: a.valorMensal, liquido: a.valorMensal, desde: a.desde, mesesPagos: a.mesesPagos, pagoEsteMes: a.pagoEsteMes, ativo: true,
       atraso: 0, diasAtraso: 0, status: null, asaasCustomerId: null, assinaturas: [], idsDaLinha: [], fonte: 'financeiro',
       historico: [], soNoAsaas: false, cancelada: false, pagamentos: a.mesesPagos,
-      primeiroPagamento: null, ultimoPagamento: null, valorCancelado: 0,
+      primeiroPagamento: null, ultimoPagamento: null, valorCancelado: 0, anualAte: null,
     })
   }
   // Assinaturas do Asaas sem cliente ligado: a linha sai da descrição (ver
@@ -251,7 +275,7 @@ export function montarLinha(linha: LinhaRec, dados: Dados) {
         pagoEsteMes: false, ativo: subs.some(ativa), atraso: 0, diasAtraso: 0, status: null,
         asaasCustomerId: customerId, assinaturas: subs.sort((a, b) => Number(ativa(b)) - Number(ativa(a))),
         idsDaLinha: subs.map((s) => s.id), fonte: 'asaas', historico: [], soNoAsaas: true,
-        cancelada: false, pagamentos: 0, primeiroPagamento: null, ultimoPagamento: null, valorCancelado: 0,
+        cancelada: false, pagamentos: 0, primeiroPagamento: null, ultimoPagamento: null, valorCancelado: 0, anualAte: null,
       })
     }
   }
@@ -333,8 +357,7 @@ export function resumirRecorrencia(dados: Dados) {
   // Mensalidades de cada SaaS (retenção por safra na tela de SaaS).
   const recorrente = (l: LancRec) => !!l.categoria_id && dados.recorrentes.includes(l.categoria_id)
   const safrasPorLinha = Object.fromEntries(LINHAS_SAAS.map((linha) => [linha, safras(
-    dados.lancamentos
-      .filter((x) => x.frente === linha && recorrente(x))
+    distribuirAnuais(dados.lancamentos.filter((x) => x.frente === linha && recorrente(x)))
       .map((x) => ({ chave: x.cliente_id ?? `d:${x.descricao}`, data: x.data, status: x.status })),
     hoje,
   )])) as Record<LinhaSaas, Safra[]>

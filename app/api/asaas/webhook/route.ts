@@ -54,7 +54,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Falha ao registrar evento.' }, { status: 500 })
   }
 
-  if (EVENTOS_DE_ASSINATURA.test(corpo.event)) {
+  // Parcelado no cartão confirma todas as parcelas de uma vez: basta a 1ª.
+  if (EVENTOS_DE_ASSINATURA.test(corpo.event) && (corpo.payment?.installmentNumber ?? 1) === 1) {
     after(() => acompanharAssinaturas(supabase).catch((e) => console.error('[asaas] acompanhar assinaturas', e)))
   }
 

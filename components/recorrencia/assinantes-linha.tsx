@@ -105,7 +105,7 @@ export function AssinantesLinha({ r, linha }: { r: Recorrencia; linha: LinhaRec 
       ['Cliente', 'Empresa', 'Serviço', 'Mensalidade', 'Desde', 'Meses pagos', 'Pago este mês', 'Em atraso', 'Próxima cobrança (Asaas)'],
       visiveis.map((l) => {
         const s = assinaturaAtiva(l)
-        return [l.nome, l.empresa ?? '', servico(l) ?? '', l.mensalidade, mesLabel(l.desde), String(l.mesesPagos), l.pagoEsteMes ? 'Sim' : 'Não', l.atraso, s ? formatDate(s.proximaCobranca) : '']
+        return [l.nome, l.empresa ?? '', servico(l) ?? '', l.mensalidade, mesLabel(l.desde), String(l.mesesPagos), l.pagoEsteMes ? 'Sim' : 'Não', l.atraso, s ? formatDate(s.proximaCobranca) : l.anualAte ? formatDate(l.anualAte) : '']
       }),
     )
   }
@@ -241,7 +241,7 @@ export function AssinantesLinha({ r, linha }: { r: Recorrencia; linha: LinhaRec 
                           {l.soNoAsaas && <Badge variant="pendente">Sem cliente ligado</Badge>}
                           {l.soNoAsaas && l.assinaturas.every((s) => s.jaPagou === false) && <Badge variant="inativo">Aguardando 1º pagamento</Badge>}
                           {!l.soNoAsaas && !l.clienteId && <Badge variant="pendente">Sem cliente vinculado</Badge>}
-                          {daLinha(l).length > 0 && !sub && <Badge variant="inativo">Assinatura cancelada</Badge>}
+                          {daLinha(l).length > 0 && !sub && !l.anualAte && <Badge variant="inativo">Assinatura cancelada</Badge>}
                         </div>
                         {desc && <p className="mt-0.5 text-xs text-brand-lima/80">{desc}</p>}
                         {l.empresa && l.empresa.trim() !== l.nome && <p className="text-xs text-brand-lavanda/40">{l.empresa}</p>}
@@ -261,6 +261,11 @@ export function AssinantesLinha({ r, linha }: { r: Recorrencia; linha: LinhaRec 
                               <span className="ml-1.5 text-[11px] text-brand-rosa">+ {sub.vencidas} vencida{sub.vencidas === 1 ? '' : 's'}</span>
                             )}
                             <span className="block text-[11px] text-brand-lavanda/40">{formaLabel[sub.formaPagamento] ?? sub.formaPagamento}</span>
+                          </>
+                        ) : l.anualAte ? (
+                          <>
+                            <span className="text-brand-lavanda/80">{formatDate(l.anualAte)}</span>
+                            <span className="block text-[11px] text-brand-lavanda/40">renovação do plano anual</span>
                           </>
                         ) : l.cancelada ? (
                           <span className="text-brand-lavanda/40">
@@ -310,7 +315,7 @@ export function AssinantesLinha({ r, linha }: { r: Recorrencia; linha: LinhaRec 
 
       <p className="text-[11px] text-brand-lavanda/40">
         Clique num assinante para ver a assinatura e as faturas do Asaas e para descrever o serviço (ex.: social media, software sob demanda).
-        MRR bruto = assinaturas ativas no Asaas (valor cobrado, planos não mensais convertidos para mensal); quem não está no Asaas entra pelo valor lançado no financeiro.
+        MRR bruto = assinaturas ativas no Asaas (valor cobrado, planos não mensais convertidos para mensal); quem não está no Asaas entra pelo valor lançado no financeiro. Plano anual conta 1/12 do valor por mês durante 12 meses, mesmo antecipado.
         MRR líquido = das mesmas assinaturas ativas, pela última mensalidade lançada no financeiro (já sem as taxas do Asaas).
         Ativas = tem assinatura ativa (ou mensalidade lançada neste mês ou no anterior) e nada vencido. Inadimplentes = tem mensalidade vencida e não paga; seguem no MRR até cancelar. Canceladas = a assinatura foi cancelada no Asaas depois de ter tido pagamento e não há pagamento por fora.
         {linha === 'agencia' && ' Aqui entram só clientes com mensalidade de serviço (software, social…); projetos avulsos ficam de fora.'}

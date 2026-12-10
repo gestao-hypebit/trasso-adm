@@ -10,6 +10,9 @@ export type AsaasPayment = {
   id: string
   customer: string
   subscription: string | null
+  installment?: string | null       // parcelamento de que a cobrança faz parte
+  installmentNumber?: number | null
+  dateCreated?: string
   value: number
   netValue: number | null
   status: string
