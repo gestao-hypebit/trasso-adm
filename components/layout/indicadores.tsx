@@ -8,6 +8,7 @@ import { useAviso } from '@/components/ui/toaster'
 import { buscarTudo } from '@/lib/anuncios/consulta'
 import { hojeISO, pagamentosNovos, resumoRecebido, saldoDaConta, type LancamentoSaldo, type RecebimentoHoje, type ResumoRecebido } from '@/lib/financeiro'
 import { liberarSom, somLiberado, tocarSino } from '@/lib/sino'
+import { RecebidosDoDia } from '@/components/layout/recebidos-do-dia'
 import { createClient } from '@/lib/supabase/client'
 import { cn, formatCurrency } from '@/lib/utils'
 
@@ -180,20 +181,22 @@ export function IndicadoresTopo({ className }: { className?: string }) {
   const { recebido, faltaMigration, saldo } = useContext(IndicadoresContext)
   const quantidade = recebido?.quantidade ?? 0
   const recebeuHoje = quantidade > 0
+  const [historicoAberto, setHistoricoAberto] = useState(false)
 
   return (
     <div className={cn('grid grid-cols-2 gap-2', className)}>
-      <Link
-        href="/financeiro/receitas"
-        title={faltaMigration ? AVISO_MIGRATION : 'Tudo que entrou hoje. Nas cobranças do Asaas, já sem a taxa.'}
-        className={cn(chip, recebeuHoje ? 'bg-brand-lima text-brand-noite' : 'border border-brand-lima/40 bg-brand-lima/10 text-brand-lima')}
+      <button
+        type="button"
+        onClick={() => setHistoricoAberto(true)}
+        title={faltaMigration ? AVISO_MIGRATION : 'Tudo que entrou hoje. Nas cobranças do Asaas, já sem a taxa. Clique para ver quem pagou.'}
+        className={cn(chip, 'text-left', recebeuHoje ? 'bg-brand-lima text-brand-noite' : 'border border-brand-lima/40 bg-brand-lima/10 text-brand-lima')}
       >
         <TrendingUp className="h-4 w-4 shrink-0" />
         <span className="min-w-0">
           <span className={rotulo}>Recebido hoje{recebeuHoje && ` · ${quantidade}`}</span>
           <span className={valor}>{recebido ? formatCurrency(recebido.total) : faltaMigration ? '—' : '...'}</span>
         </span>
-      </Link>
+      </button>
       <Link
         href="/financeiro/fluxo-de-caixa"
         title="Tudo que foi recebido menos tudo que foi pago"
@@ -205,6 +208,13 @@ export function IndicadoresTopo({ className }: { className?: string }) {
           <span className={valor}>{saldo === null ? '...' : formatCurrency(saldo)}</span>
         </span>
       </Link>
+      {!faltaMigration && (
+        <RecebidosDoDia
+          aberto={historicoAberto}
+          onAbertoChange={setHistoricoAberto}
+          atualizacao={`${quantidade}:${recebido?.total ?? 0}`}
+        />
+      )}
     </div>
   )
 }
