@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, Users, FolderOpen, DollarSign, FileText,
   Settings, LogOut,
-  StickyNote, Inbox, Target, ChevronDown, CalendarDays, CalendarCheck, X, Megaphone, Globe, Radar,
+  StickyNote, Inbox, Target, ChevronDown, CalendarDays, CalendarCheck, X, Megaphone, Globe, Radar, ListTodo,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
@@ -31,6 +31,7 @@ const grupos: { titulo?: string; itens: NavItem[] }[] = [
       { href: '/dashboard',     icon: LayoutDashboard, label: 'Dashboard' },
       { href: '/metas',         icon: Target,          label: 'Metas' },
       { href: '/metas-diarias', icon: CalendarCheck,   label: 'Metas diárias' },
+      { href: '/tarefas',       icon: ListTodo,        label: 'Tarefas' },
     ],
   },
   {
@@ -163,7 +164,7 @@ export function Sidebar() {
 
   // Quantas pendências cada item do menu mostra (e o que significam, no title).
   function contador(href: string) {
-    const chave: keyof Pendencias | null = href === '/leads' ? 'leads' : href === '/projetos' ? 'tarefasAtrasadas' : null
+    const chave: keyof Pendencias | null = href === '/leads' ? 'leads' : href === '/tarefas' ? 'tarefasAtrasadas' : null
     if (!chave || pendencias[chave] === 0) return null
     return (
       <span title={`${pendencias[chave]} ${DICA_PENDENCIA[chave]}`} className="ml-auto rounded-full bg-brand-rosa px-1.5 text-[10px] font-bold leading-4 text-brand-lavanda">
