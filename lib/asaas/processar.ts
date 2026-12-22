@@ -1,5 +1,5 @@
 import 'server-only'
-import { antecipacoesDaCobranca, buscarAssinatura, buscarClienteAsaas, cobrancasDaAssinatura, type AsaasPayment } from '@/lib/asaas/api'
+import { antecipacoesDaCobranca, buscarAssinatura, buscarClienteAsaas, cobrancasDaAssinatura, type AsaasCustomer, type AsaasPayment } from '@/lib/asaas/api'
 import { descontarAntecipacoes, formaAindaIndefinida, liquidoAntesDaAntecipacao } from '@/lib/asaas/taxas'
 import { ehLinhaSaas, labelLinha, linhaDoProduto, linhaPelaDescricao, type LinhaSaas } from '@/lib/financeiro/linhas'
 
@@ -9,6 +9,9 @@ import { ehLinhaSaas, labelLinha, linhaDoProduto, linhaPelaDescricao, type Linha
 //    foi a integração que criou o lançamento).
 // 2. Vencimento antes da data de início da integração → ignora.
 // 3. Acha o cliente pelo id do Asaas já salvo, ou pelo CPF/CNPJ, ou pelo e-mail.
+//    Não achou ninguém (cliente novo, ex.: assinatura depois do teste grátis do
+//    Catálogo Place) → cria o cliente sozinho com os dados do Asaas. Se houver
+//    dúvida (vários com o mesmo CPF/CNPJ), continua virando pendência.
 // 4. Procura lançamento manual do mesmo cliente no mesmo mês, ainda sem
 //    cobrança ligada (o valor não precisa bater: pode ter taxa/desconto).
 //    - um só → liga a ele (valor manual é mantido)
@@ -70,6 +73,8 @@ export type Contexto = {
   assinaturas?: Map<string, boolean>
   // Por que o cliente não foi achado (para a pendência/prévia).
   motivoCliente?: string
+  // Nome do cliente criado sozinho nesta execução (cliente novo do Asaas).
+  clienteCriado?: string
   // Já existem as colunas de taxa (migration 20261023000000_asaas_taxas.sql)?
   colunasTaxa?: boolean
   // Já existe a coluna recebido_em (migration 20261116000000_lancamentos_recebido_em.sql)?
@@ -173,7 +178,51 @@ async function categoriaId(ctx: Contexto, nome: string, tipo: 'receita' | 'despe
   return ctx.categorias!.get(`${tipo}:${nome.toLowerCase()}`) ?? null
 }
 
-async function acharCliente(ctx: Contexto, customerId: string): Promise<ClienteRow | null> {
+// Valores dos planos do Catálogo Place (cobrança sem descrição cai aqui pelo valor).
+const VALORES_CATALOGO = [49.9, 69.9, 99.9, 699]
+
+const fone = (t: string | null | undefined) => {
+  const d = so(t).replace(/^55(?=\d{10,11}$)/, '')
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+  return d
+}
+
+async function criarClienteDoAsaas(ctx: Contexto, doAsaas: AsaasCustomer, p?: AsaasPayment): Promise<ClienteRow | null> {
+  if (ctx.simular || !doAsaas?.name) return null
+  const linha = linhaPelaDescricao(p?.description) ??
+    (p && VALORES_CATALOGO.some((v) => Math.abs(Number(p.value) - v) < 0.01) ? 'catalogo_place' : null)
+  let produtoId: string | null = null
+  if (linha) {
+    const { data } = await ctx.supabase.from('produtos').select('id, nome')
+    produtoId = (data ?? []).find((x: { nome: string }) => linhaDoProduto(x.nome) === linha)?.id ?? null
+  }
+  const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+  const novo = {
+    nome: doAsaas.name.trim(),
+    email: doAsaas.email?.trim() || null,
+    cpf_cnpj: doAsaas.cpfCnpj || null,
+    whatsapp: fone(doAsaas.mobilePhone) || null,
+    telefone: fone(doAsaas.phone) || null,
+    tipo: produtoId ? 'saas' : 'agencia',
+    produto_id: produtoId,
+    status: 'ativo',
+    origem: 'Asaas (automático)',
+    observacoes: `Criado automaticamente em ${hoje} pela ${p?.subscription ? 'assinatura' : 'cobrança'} nova no Asaas.`,
+    asaas_customer_id: doAsaas.id,
+  }
+  const { data, error } = await ctx.supabase.from('clientes').insert(novo)
+    .select('id, nome, email, cpf_cnpj, asaas_customer_id, tipo, produto:produtos(nome)').single()
+  if (error) {
+    console.error('[asaas] criar cliente', error)
+    return null
+  }
+  ctx.clientes?.push(data)
+  ctx.clienteCriado = data.nome
+  return data as ClienteRow
+}
+
+async function acharCliente(ctx: Contexto, customerId: string, p?: AsaasPayment): Promise<ClienteRow | null> {
   const clientes = await carregarClientes(ctx)
   const ligado = clientes.find((c) => c.asaas_customer_id === customerId)
   if (ligado) return ligado
@@ -200,7 +249,12 @@ async function acharCliente(ctx: Contexto, customerId: string): Promise<ClienteR
     if (mesmoNome.length === 1) achado = mesmoNome[0]
     else ctx.motivoCliente = `${porDoc.length} clientes com o mesmo CPF/CNPJ e o e-mail do Asaas (${doAsaas.email || 'vazio'}) não bate com nenhum`
   }
-  if (!achado && !ctx.motivoCliente) ctx.motivoCliente = `"${doAsaas.name}" não encontrado pelo e-mail nem pelo CPF/CNPJ`
+  if (!achado && !ctx.motivoCliente) {
+    // Ninguém parecido no painel: é cliente novo, cria sozinho.
+    const criado = await criarClienteDoAsaas(ctx, doAsaas, p)
+    if (criado) return criado
+    ctx.motivoCliente = `"${doAsaas.name}" não encontrado pelo e-mail nem pelo CPF/CNPJ`
+  }
 
   if (achado && !achado.asaas_customer_id) {
     if (!ctx.simular) await ctx.supabase.from('clientes').update({ asaas_customer_id: customerId }).eq('id', achado.id)
@@ -286,7 +340,7 @@ export async function processarCobranca(
 
   // 4. Cliente
   ctx.motivoCliente = undefined
-  const cliente = await acharCliente(ctx, p.customer)
+  const cliente = await acharCliente(ctx, p.customer, p)
   if (!cliente) {
     const detalhe = ctx.motivoCliente ?? 'Cliente do Asaas não encontrado'
     await registrarPendencia(ctx, p, 'cliente_nao_encontrado', { observacao: detalhe })
