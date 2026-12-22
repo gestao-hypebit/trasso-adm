@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { MessageCircle, Radar, Search } from 'lucide-react'
+import { Check, Copy, MessageCircle, Radar, Search } from 'lucide-react'
 import { Header } from '@/components/layout/header'
 import { PageHeader } from '@/components/layout/page-header'
 import { Card, CardContent } from '@/components/ui/card'
@@ -61,6 +61,39 @@ function top(itens: (string | null)[], n = 8) {
   const c = new Map<string, number>()
   for (const i of itens) c.set(i || '—', (c.get(i || '—') ?? 0) + 1)
   return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, n)
+}
+
+// 5521977164458 → (21) 97716-4458
+function formatarTelefone(t: string | null) {
+  if (!t) return ''
+  const d = t.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '')
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+  return t
+}
+
+function Telefone({ numero }: { numero: string | null }) {
+  const [copiado, setCopiado] = useState(false)
+  if (!numero) return <span className="text-brand-lavanda/30">—</span>
+  const texto = formatarTelefone(numero)
+  return (
+    <button
+      type="button"
+      title="Copiar telefone"
+      onClick={() => {
+        navigator.clipboard.writeText(texto).then(() => {
+          setCopiado(true)
+          setTimeout(() => setCopiado(false), 1500)
+        })
+      }}
+      className="group inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums text-brand-lavanda/80 hover:text-brand-lavanda"
+    >
+      <span className="select-all">{texto}</span>
+      {copiado
+        ? <Check className="h-3.5 w-3.5 text-brand-lima" />
+        : <Copy className="h-3.5 w-3.5 text-brand-lavanda/30 group-hover:text-brand-lavanda/70" />}
+    </button>
+  )
 }
 
 function Kpi({ label, valor, sub, destaque }: { label: string; valor: string | number; sub?: string; destaque?: boolean }) {
@@ -198,7 +231,7 @@ export default function ProspeccaoPage() {
               </div>
               <div className="relative w-full md:max-w-xs">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-lavanda/40" />
-                <Input className="pl-9" placeholder="Buscar nome, cidade, nicho..." value={busca} onChange={(e) => setBusca(e.target.value)} />
+                <Input className="pl-9" placeholder="Buscar nome, telefone, cidade, nicho..." value={busca} onChange={(e) => setBusca(e.target.value)} />
               </div>
             </div>
 
@@ -212,6 +245,7 @@ export default function ProspeccaoPage() {
                       <thead>
                         <tr className="border-b border-white/[0.06] text-left text-xs text-brand-lavanda/40">
                           <th className="px-4 py-2.5 font-normal">Empresa</th>
+                          <th className="px-4 py-2.5 font-normal">Telefone</th>
                           <th className="px-4 py-2.5 font-normal">Cidade</th>
                           <th className="px-4 py-2.5 font-normal">Nicho</th>
                           <th className="px-4 py-2.5 font-normal">Situação</th>
@@ -229,6 +263,7 @@ export default function ProspeccaoPage() {
                                 <p className="truncate text-brand-lavanda">{l.nome}</p>
                                 <p className="truncate text-[11px] text-brand-lavanda/40">{l.categoria}{l.site ? ` · ${l.site.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)}` : ''}</p>
                               </td>
+                              <td className="px-4 py-2.5"><Telefone numero={l.telefone} /></td>
                               <td className="whitespace-nowrap px-4 py-2.5 text-brand-lavanda/70">{[l.cidade, l.uf].filter(Boolean).join(' - ') || '—'}</td>
                               <td className="whitespace-nowrap px-4 py-2.5 capitalize text-brand-lavanda/70">{nichoLabel(l.nicho)}</td>
                               <td className="whitespace-nowrap px-4 py-2.5">
