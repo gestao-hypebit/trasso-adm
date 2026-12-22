@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard, Users, FolderOpen, DollarSign, FileText,
   Settings, LogOut,
-  StickyNote, Inbox, Target, ChevronDown, CalendarDays, CalendarCheck, X, Megaphone, Globe,
+  StickyNote, Inbox, Target, ChevronDown, CalendarDays, CalendarCheck, X, Megaphone, Globe, Radar,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
@@ -37,6 +37,7 @@ const grupos: { titulo?: string; itens: NavItem[] }[] = [
     titulo: 'Vendas',
     itens: [
       { href: '/leads',         icon: Inbox,           label: 'Leads' },
+      { href: '/prospeccao',    icon: Radar,           label: 'Prospecção' },
       { href: '/agenda',        icon: CalendarDays,    label: 'Agenda' },
       { href: '/propostas',     icon: FileText,        label: 'Propostas' },
     ],
