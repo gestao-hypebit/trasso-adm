@@ -20,7 +20,7 @@ const PRO_LABORE_RE = /pr[oó].?labore|retirada/i
 const FRACAO_TRAFEGO = 0.12
 const CAMPOS = [
   ['meta_receita', 'Receita'],
-  ['teto_despesas', 'Teto despesas'],
+  ['teto_despesas', 'Teto despesas (com tráfego)'],
   ['teto_trafego', 'Teto tráfego'],
   ['pro_labore', 'Pró-labore'],
 ] as const
@@ -100,7 +100,16 @@ export function MetasFinanceiras({ mes }: { mes: string }) {
   const churnAnterior = metas.find((m) => m.competencia.startsWith(somarMeses(mes, -1)))?.churn_max ?? null
 
   function editar(competencia: string, campo: (typeof CAMPOS)[number][0], valor: string) {
-    setMetas((l) => l.map((m) => (m.competencia === competencia ? { ...m, [campo]: Number(valor) || 0 } : m)))
+    const novo = Number(valor) || 0
+    setMetas((l) => l.map((m) => {
+      if (m.competencia !== competencia) return m
+      // O teto de despesas já inclui o tráfego: mudar o tráfego muda as despesas (e a sobra) junto.
+      if (campo === 'teto_trafego') {
+        const despesas = Number(m.teto_despesas) + novo - Number(m.teto_trafego)
+        return { ...m, teto_trafego: novo, teto_despesas: Math.max(0, Math.round(despesas * 100) / 100) }
+      }
+      return { ...m, [campo]: novo }
+    }))
     setAlterado(true)
   }
 
