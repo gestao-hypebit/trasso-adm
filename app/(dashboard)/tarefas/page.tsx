@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils'
 import { isBefore, isToday, isTomorrow } from 'date-fns'
 import { createClient } from '@/lib/supabase/client'
 import { SkeletonLista } from '@/components/ui/skeleton'
+import { TarefaDetalheDialog } from '@/components/tarefas/tarefa-detalhe-dialog'
 
 type Tarefa = {
   id: string
@@ -80,7 +81,7 @@ function DroppableColuna({ id, children }: { id: string; children: React.ReactNo
 }
 
 // ── Draggable card ────────────────────────────────────────────────────────────
-function DraggableCard({ tarefa, onEdit }: { tarefa: Tarefa; onEdit: (t: Tarefa) => void }) {
+function DraggableCard({ tarefa, onEdit, onOpen }: { tarefa: Tarefa; onEdit: (t: Tarefa) => void; onOpen: (t: Tarefa) => void }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: tarefa.id })
   const pc = prioridadeConfig[tarefa.prioridade as keyof typeof prioridadeConfig]
   const vc = tarefa.data_vencimento ? vencimentoLabel(tarefa.data_vencimento) : null
@@ -91,12 +92,13 @@ function DraggableCard({ tarefa, onEdit }: { tarefa: Tarefa; onEdit: (t: Tarefa)
       style={{ transform: CSS.Translate.toString(transform) }}
       className={cn('transition-opacity', isDragging && 'opacity-30')}
     >
-      <Card className="hover:border-white/[0.15] transition-colors group">
+      <Card className="hover:border-white/[0.15] transition-colors group cursor-pointer" onClick={() => onOpen(tarefa)}>
         <CardContent className="p-3">
           <div className="flex items-start gap-1.5">
             <button
               {...attributes}
               {...listeners}
+              onClick={e => e.stopPropagation()}
               className="mt-0.5 shrink-0 cursor-grab active:cursor-grabbing text-brand-lavanda/20 hover:text-brand-lavanda/50 transition-colors"
             >
               <GripVertical className="h-4 w-4" />
@@ -136,7 +138,7 @@ function DraggableCard({ tarefa, onEdit }: { tarefa: Tarefa; onEdit: (t: Tarefa)
                     </Avatar>
                   )}
                   <button
-                    onClick={() => onEdit(tarefa)}
+                    onClick={e => { e.stopPropagation(); onEdit(tarefa) }}
                     className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-white/[0.08] text-brand-lavanda/40 hover:text-brand-lavanda/70"
                   >
                     <Pencil className="h-3 w-3" />
@@ -254,6 +256,18 @@ export default function TarefasPage() {
   const [salvandoEdit, setSalvandoEdit] = useState(false)
 
   const [activeTarefa, setActiveTarefa] = useState<Tarefa | null>(null)
+  const [detalheId, setDetalheId] = useState<string | null>(null)
+  const detalhe = tarefas.find(t => t.id === detalheId) ?? null
+
+  // Atualiza na tela na hora e grava; se o banco recusar, volta como estava.
+  async function atualizarTarefa(id: string, patch: Partial<Tarefa> & { concluida_em?: string | null }) {
+    const antes = tarefas.find(t => t.id === id)
+    if (!antes) return
+    const { concluida_em: _c, ...visivel } = patch
+    setTarefas(prev => prev.map(t => t.id === id ? { ...t, ...visivel } : t))
+    const { error } = await (createClient() as any).from('tarefas').update(patch).eq('id', id)
+    if (error) setTarefas(prev => prev.map(t => t.id === id ? antes : t))
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
@@ -451,7 +465,7 @@ export default function TarefasPage() {
                         </div>
                       )}
                       {tarefasCol.map(tarefa => (
-                        <DraggableCard key={tarefa.id} tarefa={tarefa} onEdit={abrirEditar} />
+                        <DraggableCard key={tarefa.id} tarefa={tarefa} onEdit={abrirEditar} onOpen={t => setDetalheId(t.id)} />
                       ))}
                       <button
                         onClick={() => setOpenNova(true)}
@@ -472,6 +486,17 @@ export default function TarefasPage() {
           </DndContext>
         )}
       </main>
+
+      {/* Detalhe da tarefa: checklist e atalhos */}
+      <TarefaDetalheDialog
+        tarefa={detalhe}
+        onClose={() => setDetalheId(null)}
+        onStatus={async status => {
+          if (detalhe) await atualizarTarefa(detalhe.id, { status, concluida_em: status === 'concluida' ? new Date().toISOString() : null })
+        }}
+        onDescricao={async descricao => { if (detalhe) await atualizarTarefa(detalhe.id, { descricao }) }}
+        onEditar={() => { if (detalhe) { setDetalheId(null); abrirEditar(detalhe) } }}
+      />
 
       {/* Dialog de edição */}
       <Dialog open={!!tarefaEditando} onOpenChange={open => { if (!open) setTarefaEditando(null) }}>
