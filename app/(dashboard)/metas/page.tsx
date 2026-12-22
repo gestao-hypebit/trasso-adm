@@ -14,6 +14,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { MovimentacaoDialog } from '@/components/metas/movimentacao-dialog'
 import { DefinirMetasDialog } from '@/components/metas/definir-metas-dialog'
+import { MetasFinanceiras } from '@/components/metas/metas-financeiras'
+import { comPlano } from '@/lib/metas/plano-2027'
 import { createClient } from '@/lib/supabase/client'
 import { cn, formatCurrency, formatDate, toISODateLocal } from '@/lib/utils'
 import {
@@ -59,7 +61,7 @@ export default function MetasPage() {
         .gte('competencia', inicioMes(desde)).lte('competencia', inicioMes(mes)),
     ])
     setMovs(((m ?? []) as Movimentacao[]).map((x) => ({ ...x, valor: Number(x.valor) })))
-    setMetas((mt ?? []) as MetaMensal[])
+    setMetas(comPlano((mt ?? []) as MetaMensal[], inicioMes(desde), inicioMes(mes)))
     setLoading(false)
   }
 
@@ -173,6 +175,8 @@ export default function MetasPage() {
             <ChevronRight className="h-3.5 w-3.5 ml-auto" />
           </button>
         )}
+
+        <MetasFinanceiras mes={mes} />
 
         {/* Progresso por frente */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
