@@ -59,7 +59,7 @@ export default function SaasPage() {
     <div className="flex min-h-screen flex-col">
       <Header title="Financeiro" description="Resultado de cada SaaS" />
       <main className="flex-1 p-4 md:p-6">
-        <PageHeader title="SaaS" description="Catálogo Place e Clubelly lado a lado: receita recorrente, margem, quanto cada assinante rende e quanto custa conquistar" />
+        <PageHeader title="SaaS" description="Catálogo Place: receita recorrente, margem, quanto cada assinante rende e quanto custa conquistar" />
         <FinanceiroSubNav pathname={pathname} />
 
         {carregando ? (

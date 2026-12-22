@@ -16,10 +16,10 @@ import { LINHA_CORES } from '@/lib/financeiro/linhas'
 import { nomeLinha, type LinhaRec } from '@/lib/recorrencia'
 import { cn } from '@/lib/utils'
 
-export type AbaMrr = 'geral' | 'catalogo' | 'clubelly' | 'servicos'
+export type AbaMrr = 'geral' | 'catalogo' | 'servicos'
 
 // Aba (como fica no endereço) → linha de receita.
-export const LINHA_DA_ABA: Record<Exclude<AbaMrr, 'geral'>, LinhaRec> = { catalogo: 'catalogo_place', clubelly: 'clubelly', servicos: 'agencia' }
+export const LINHA_DA_ABA: Record<Exclude<AbaMrr, 'geral'>, LinhaRec> = { catalogo: 'catalogo_place', servicos: 'agencia' }
 const abaDaLinha = (l: LinhaRec) => (Object.keys(LINHA_DA_ABA) as Exclude<AbaMrr, 'geral'>[]).find((a) => LINHA_DA_ABA[a] === l)!
 
 const ABAS: { key: AbaMrr; label: string; cor?: string }[] = [
@@ -60,7 +60,7 @@ export function MrrTela({ abaInicial, focoCobranca }: { abaInicial: AbaMrr; foco
     <div className="flex min-h-screen flex-col">
       <Header title="Financeiro" description="Receita recorrente e assinaturas" />
       <main className="flex-1 p-4 md:p-6">
-        <PageHeader title="MRR e assinaturas" description="Receita recorrente da agência: Catálogo Place, Clubelly e Serviços">
+        <PageHeader title="MRR e assinaturas" description="Receita recorrente da agência: Catálogo Place e Serviços">
           <Button variant="outline" size="sm" asChild><Link href="/catalogo/asaas"><PlugZap className="h-4 w-4" /> Integração Asaas</Link></Button>
           <Button variant="outline" size="sm" onClick={() => setConfigAberta((v) => !v)}><Settings2 className="h-4 w-4" /> Categorias</Button>
         </PageHeader>

@@ -104,7 +104,7 @@ export default function SaudeCadastroPage() {
             <Secao
               titulo="Cliente SaaS sem produto"
               ok={semProduto.length === 0}
-              explica="Sem produto, o sistema não sabe se é Catálogo Place ou Clubelly e conta como Catálogo. Escolha o produto, ou mude para só Agência se ele não assina nenhum SaaS."
+              explica="Sem produto, o sistema não sabe qual SaaS é e conta como Catálogo. Escolha o produto, ou mude para só Agência se ele não assina nenhum SaaS."
             >
               {semProduto.map((c) => (
                 <Linha key={c.id} nome={c.nome} href={`/clientes/${c.id}`} detalhe={c.tipo === 'ambos' ? 'Agência + SaaS' : 'SaaS'}>

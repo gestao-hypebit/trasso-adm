@@ -12,7 +12,6 @@ export const segmentoOpcoes = [
 
 export const origemOpcoes = [
   { value: 'catalogo_place', label: 'Catálogo Place' },
-  { value: 'clubelly', label: 'Clubelly' },
   { value: 'trafego_pago', label: 'Tráfego pago' },
   { value: 'trafego_pago_whatsapp', label: 'Tráfego pago · WhatsApp' },
   { value: 'landing-planejadores', label: 'Landing · Planejadores' },

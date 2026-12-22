@@ -8,11 +8,11 @@ export type FrenteLead = 'agencia' | 'catalogo_place' | 'clubelly'
 export const frenteLeadOpcoes: { value: FrenteLead; label: string }[] = [
   { value: 'agencia', label: 'Slick' },
   { value: 'catalogo_place', label: 'Catálogo Place' },
-  { value: 'clubelly', label: 'Clubelly' },
 ]
 
+// Clubelly foi encerrada: some das opções, mas leads antigos mantêm o nome.
 export const labelFrenteLead = (v: string | null | undefined) =>
-  frenteLeadOpcoes.find((o) => o.value === v)?.label ?? 'Slick'
+  v === 'clubelly' ? 'Clubelly (encerrada)' : frenteLeadOpcoes.find((o) => o.value === v)?.label ?? 'Slick'
 
 export const corFrenteLead = (v: string | null | undefined) => LINHA_CORES[(v as FrenteLead) ?? 'agencia'] ?? LINHA_CORES.agencia
 

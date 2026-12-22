@@ -15,7 +15,7 @@ import {
   PieChart, Pie, Cell,
 } from 'recharts'
 import { createClient } from '@/lib/supabase/client'
-import { ehLinhaSaas, linhasDeReceita, LINHA_CORES, type Linha } from '@/lib/financeiro/linhas'
+import { ehLinhaSaas, linhasComHistorico, LINHA_CORES, type Linha } from '@/lib/financeiro/linhas'
 import { format, startOfMonth, endOfMonth, addMonths, subMonths } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { Carregando } from '@/components/ui/carregando'
@@ -131,11 +131,9 @@ export default function DashboardPage() {
   const faturamento = doMes.filter(l => l.tipo === 'receita' && l.status === 'recebido').reduce((s, l) => s + l.valor, 0)
   const projetosAtivos = projetos.filter(p => p.status === 'em_andamento').length
 
-  // Receita recebida no período, dividida por linha (serviços, Catálogo Place, Clubelly).
-  const receitaPorLinha = linhasDeReceita.map(o => ({
-    ...o,
-    valor: doMes.filter(l => l.tipo === 'receita' && l.status === 'recebido' && l.frente === o.value).reduce((s, l) => s + l.valor, 0),
-  }))
+  // Receita recebida no período, dividida por linha (serviços, Catálogo Place; Clubelly só se houver histórico no mês).
+  const recebidoDaLinha = (f: string) => doMes.filter(l => l.tipo === 'receita' && l.status === 'recebido' && l.frente === f).reduce((s, l) => s + l.valor, 0)
+  const receitaPorLinha = linhasComHistorico(f => recebidoDaLinha(f) > 0).map(o => ({ ...o, valor: recebidoDaLinha(o.value) }))
 
   // Gráfico histórico (todos os meses com dados). Receita empilhada por linha.
   const revenueData = (() => {
@@ -157,6 +155,7 @@ export default function DashboardPage() {
         return { mes: lbl.charAt(0).toUpperCase() + lbl.slice(1), ...v, isSel }
       })
   })()
+  const linhasDoGrafico = linhasComHistorico(f => revenueData.some(m => (m as Record<string, unknown>)[f] as number > 0))
 
   const projetosStatusData = Object.entries(
     projetos.reduce((acc, p) => { acc[p.status] = (acc[p.status] || 0) + 1; return acc }, {} as Record<string, number>)
@@ -363,15 +362,15 @@ export default function DashboardPage() {
                       <XAxis dataKey="mes" tick={{ fill: '#F5F2FF60', fontSize: 10 }} axisLine={false} tickLine={false} />
                       <YAxis tick={{ fill: '#F5F2FF60', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => v === 0 ? '' : `${(v/1000).toFixed(0)}k`} width={36} />
                       <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
-                      {linhasDeReceita.map((o, i) => (
+                      {linhasDoGrafico.map((o, i) => (
                         <Bar key={o.value} dataKey={o.value} name={o.label} stackId="receita" fill={LINHA_CORES[o.value]}
-                          radius={i === linhasDeReceita.length - 1 ? [4, 4, 0, 0] : undefined} />
+                          radius={i === linhasDoGrafico.length - 1 ? [4, 4, 0, 0] : undefined} />
                       ))}
                       <Bar dataKey="despesa" name="Despesa" fill="#FF4D8D" fillOpacity={0.35} radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                   <div className="flex items-center gap-4 mt-2 justify-end">
-                    {linhasDeReceita.map((o) => (
+                    {linhasDoGrafico.map((o) => (
                       <span key={o.value} className="flex items-center gap-1.5 text-[11px] text-brand-lavanda/50">
                         <span className="h-2 w-2 rounded-sm" style={{ background: LINHA_CORES[o.value] }} /> {o.label}
                       </span>

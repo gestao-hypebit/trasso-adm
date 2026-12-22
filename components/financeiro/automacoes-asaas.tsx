@@ -45,7 +45,7 @@ export function AutomacoesAsaas() {
       </CardHeader>
       <CardContent className="space-y-3 text-sm text-brand-lavanda/70">
         <ul className="list-disc space-y-1 pl-5 text-xs text-brand-lavanda/60">
-          <li><b className="text-brand-lavanda/80">Metas sozinhas:</b> 1º pagamento de uma assinatura do Catálogo Place ou da Clubelly vira &quot;cliente novo&quot;; cancelamento depois de ter pago vira &quot;cancelamento&quot;. Você só completa o canal e o motivo.</li>
+          <li><b className="text-brand-lavanda/80">Metas sozinhas:</b> 1º pagamento de uma assinatura do Catálogo Place vira &quot;cliente novo&quot;; cancelamento depois de ter pago vira &quot;cancelamento&quot;. Você só completa o canal e o motivo.</li>
           <li><b className="text-brand-lavanda/80">Aviso de cancelamento</b> no sino, para tentar reter o cliente.</li>
           <li><b className="text-brand-lavanda/80">Sem cadastro:</b> quem pagou a 1ª fatura sem ter cliente no sistema gera um aviso para criar o cliente com os dados do Asaas.</li>
           <li><b className="text-brand-lavanda/80">Régua de cobrança:</b> avisa quem chegou em 3, 7 e 15 dias de atraso, com a lista em MRR e assinaturas.</li>

@@ -251,7 +251,7 @@ export function VisaoGeral({ r, onAbrir, focoCobranca }: { r: Recorrencia; onAbr
       <p className="text-[11px] text-brand-lavanda/30">
         Ativas = assinatura ativa e nada vencido (canceladas e inadimplentes ficam de fora). MRR bruto = assinaturas ativas no Asaas pelo valor cobrado (planos não mensais convertidos para mensal), incluindo inadimplentes até cancelarem; cliente fora do Asaas entra pelo valor lançado.
         Líquido, evolução e movimento vêm das mensalidades lançadas no financeiro (já sem as taxas do Asaas).
-        Uma assinatura é do Catálogo Place ou da Clubelly quando o cliente é só desse SaaS (pelo produto do cadastro), quando as faturas dela estão ligadas a lançamentos dessa linha ou quando a descrição fala em &quot;Catálogo&quot; ou &quot;Clubelly&quot;; as demais são de Serviços.
+        Uma assinatura é do Catálogo Place quando o cliente é só desse SaaS (pelo produto do cadastro), quando as faturas dela estão ligadas a lançamentos dessa linha ou quando a descrição fala em &quot;Catálogo&quot;; as demais são de Serviços.
       </p>
     </div>
   )

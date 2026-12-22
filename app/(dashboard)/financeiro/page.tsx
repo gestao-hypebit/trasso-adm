@@ -172,7 +172,7 @@ export default function FinanceiroPage() {
     const receitas = itens.filter(l => l.tipo === 'receita' && l.status === 'recebido').reduce((s, l) => s + l.valor, 0)
     const despesas = itens.filter(l => l.tipo === 'despesa' && l.status === 'pago').reduce((s, l) => s + l.valor, 0)
     return { frente: f, label: f === 'geral' ? 'Custos gerais' : labelLinha(f), receitas, despesas, resultado: receitas - despesas }
-  })
+  }).filter(f => f.frente !== 'clubelly' || f.receitas > 0 || f.despesas > 0) // encerrada: só com histórico no período
   const totalPorFrente = {
     receitas: porFrente.reduce((s, f) => s + f.receitas, 0),
     despesas: porFrente.reduce((s, f) => s + f.despesas, 0),

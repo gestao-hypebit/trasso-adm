@@ -9,7 +9,7 @@ import { formatCurrency } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { InfoDica } from '@/components/ui/info-dica'
 
-// MRR da agência (Catálogo Place + Clubelly + Serviços), com o mesmo cálculo da tela
+// MRR da agência (Catálogo Place + Serviços), com o mesmo cálculo da tela
 // Financeiro → MRR e assinaturas. Clicar leva para lá.
 export function MrrCard() {
   const r = useRecorrencia()
@@ -27,7 +27,7 @@ export function MrrCard() {
           <p className="mb-1 flex items-center gap-1 text-xs uppercase tracking-wide text-brand-lavanda/50">
             MRR da agência
             <InfoDica>
-              Receita recorrente por mês: soma das assinaturas ativas (Catálogo Place, Clubelly e mensalidades de Serviços).
+              Receita recorrente por mês: soma das assinaturas ativas (Catálogo Place e mensalidades de Serviços).
               Bruto é o valor cobrado; líquido já desconta as taxas do Asaas. ARR é o MRR × 12.
             </InfoDica>
           </p>

@@ -220,7 +220,7 @@ export default function EditarClientePage({ params }: { params: Promise<{ id: st
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="agencia">Agência</SelectItem>
-                        <SelectItem value="saas">SaaS (Catálogo Place, Clubelly)</SelectItem>
+                        <SelectItem value="saas">SaaS (Catálogo Place)</SelectItem>
                         <SelectItem value="ambos">Agência + SaaS</SelectItem>
                       </SelectContent>
                     </Select>

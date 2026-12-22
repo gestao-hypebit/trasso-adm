@@ -48,7 +48,7 @@ export const FINANCEIRO_2027: MetaFinanceira[] = LINHAS.map((l) => ({
 }))
 
 const NOVOS_2027: MetaMensal[] = LINHAS.flatMap((l) =>
-  ([['catalogo_place', l[9]], ['trasso', l[10]], ['clubelly', 0]] as [Frente, number][]).map(([frente, meta_novos]) => ({
+  ([['catalogo_place', l[9]], ['trasso', l[10]]] as [Frente, number][]).map(([frente, meta_novos]) => ({
     id: `plano-${competencia(l[0])}-${frente}`,
     competencia: competencia(l[0]),
     frente,

@@ -28,9 +28,10 @@ export type MetaMensal = {
 // Paleta validada (CVD + contraste) contra a superfície escura #141318.
 export const FRENTES: { value: Frente; label: string; descricao: string; cor: string }[] = [
   { value: 'catalogo_place', label: 'Catálogo Place', descricao: 'Assinaturas do SaaS', cor: '#8B5CF6' },
-  { value: 'clubelly', label: 'Clubelly', descricao: 'Assinaturas do SaaS', cor: '#2BA3D6' },
   { value: 'trasso', label: 'Slick', descricao: 'Serviços (sites, sistemas…)', cor: '#76A000' },
 ]
+// Clubelly foi encerrada: fora das metas, mas movimentações antigas mantêm nome e cor.
+const FRENTES_ENCERRADAS = [{ value: 'clubelly' as Frente, label: 'Clubelly (encerrada)', descricao: 'Encerrada', cor: '#2BA3D6' }]
 
 // Frentes de assinatura (SaaS): o valor é mensalidade e entra no MRR.
 export const FRENTES_SAAS = FRENTES.filter((f) => f.value !== 'trasso')
@@ -47,8 +48,8 @@ export const CANAIS = [
 
 export const MOTIVOS_SUGERIDOS = ['Achou o preço alto', 'Não estava usando', 'Fechou o negócio', 'Foi para concorrente', 'Problema técnico']
 
-export const labelFrente = (v: string) => FRENTES.find((f) => f.value === v)?.label ?? v
-export const corFrente = (v: string) => FRENTES.find((f) => f.value === v)?.cor ?? '#8B5CF6'
+export const labelFrente = (v: string) => [...FRENTES, ...FRENTES_ENCERRADAS].find((f) => f.value === v)?.label ?? v
+export const corFrente = (v: string) => [...FRENTES, ...FRENTES_ENCERRADAS].find((f) => f.value === v)?.cor ?? '#8B5CF6'
 export const labelCanal = (v: string | null) => (v ? CANAIS.find((c) => c.value === v)?.label ?? v : '—')
 
 // ---------------------------------------------------------------
